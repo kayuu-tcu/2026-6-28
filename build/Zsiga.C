@@ -1,6 +1,6 @@
 void Zsiga()
 {
-    TFile* file = TFile::Open("Edeposit_F11IC.root");
+    TFile* file = TFile::Open("Edeposit.root");
     TTree* tree = (TTree*)file->Get("tree");
 
     // 能量沉积总和

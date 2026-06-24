@@ -1,4 +1,4 @@
-void globlecharge(int dq = 0,
+void globlecharge(int dq = 2,
                   const char* filename = "Edeposit29-60.root",
                   int zMin = 29,
                   int zMax = 60)
