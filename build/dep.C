@@ -1,7 +1,7 @@
 void dep()
 {
 
-TFile* f = TFile::Open("Edeposit.root");
+TFile* f = TFile::Open("Edeposit_F3_250MeV_PreQ.root");
 TTree* tree = (TTree*)f->Get("tree");
 TCut Z = "Z == 26";
 TCut A = "A == 57";
@@ -16,7 +16,7 @@ tree->SetAlias("e_Edep_sum","ElecEdep0 + ElecEdep1 + ElecEdep2 + ElecEdep3 + Ele
 //tree->Draw("IonEdep_sum>>h(1000, 0, 500)");
 //tree->Draw("Edep_sum>>h(1000, 100, 300)");
 //tree->Draw("Edep0:Edep4>>h(1000,15, 60, 1000, 15, 60)","","COLZ");
-//tree->Print();
+tree->Print();
 //tree->Scan("Z");
 //tree->Draw("EnterX5:EnterY5>>h(1000, -1, 1, 1000, -1, 1)","","COLZ");
 //tree->Draw("EnterBeta0:EnterBeta3>>h(1000, 0.62, 0.623, 1000, 0.622, 0.624)","","COLZ");

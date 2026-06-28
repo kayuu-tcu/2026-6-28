@@ -24,6 +24,7 @@ set(CMAKE_DEPENDS_CHECK_CXX
   "/home/g2581902/geant4/examples/basic/B8/B2a/src/SteppingAction.cc" "/home/g2581902/geant4/examples/basic/B8/B2a/build/CMakeFiles/exampleB2a.dir/src/SteppingAction.cc.o"
   "/home/g2581902/geant4/examples/basic/B8/B2a/src/TrackerHit.cc" "/home/g2581902/geant4/examples/basic/B8/B2a/build/CMakeFiles/exampleB2a.dir/src/TrackerHit.cc.o"
   "/home/g2581902/geant4/examples/basic/B8/B2a/src/TrackerSD.cc" "/home/g2581902/geant4/examples/basic/B8/B2a/build/CMakeFiles/exampleB2a.dir/src/TrackerSD.cc.o"
+  "/home/g2581902/geant4/examples/basic/B8/B2a/src/TrackingAction.cc" "/home/g2581902/geant4/examples/basic/B8/B2a/build/CMakeFiles/exampleB2a.dir/src/TrackingAction.cc.o"
   )
 set(CMAKE_CXX_COMPILER_ID "GNU")
 

@@ -1,18 +1,29 @@
-namespace
-{
-struct ResolutionData
+#include <cmath>
+#include <cstring>
+#include <vector>
+
+const int kEsigaCompareDefaultZMin = 25;
+const int kEsigaCompareDefaultZMax = 60;
+const char* kEsigaCompareDefaultFiles[] = {
+    "Edeposit_160MeV.root",
+    "Edeposit_200MeV.root",
+    "Edeposit_250MeV.root",
+    "Edeposit_F3_300MeV.root"
+};
+
+struct EsigaCompareData
 {
     std::vector<double> z;
     std::vector<double> resolution;
     std::vector<double> error;
 };
 
-ResolutionData GetResolutionData(const char* filename,
-                                 const char* tag,
-                                 int zMin,
-                                 int zMax)
+EsigaCompareData GetEsigaCompareData(const char* filename,
+                                     const char* tag,
+                                     int zMin,
+                                     int zMax)
 {
-    ResolutionData data;
+    EsigaCompareData data;
 
     TFile* file = TFile::Open(filename);
     if (file == nullptr || file->IsZombie()) {
@@ -30,8 +41,6 @@ ResolutionData GetResolutionData(const char* filename,
     tree->SetAlias("Edep_sum",
                    "Edep0 + Edep1 + Edep2 + Edep3 + Edep4 + Edep5");
 
-    std::cout << "\n===== " << tag << " : " << filename << " =====" << std::endl;
-
     for (int z = zMin; z <= zMax; ++z) {
         TCut cut = Form("Z == %d", z);
         TString hname = Form("h_%s_%d", tag, z);
@@ -41,7 +50,6 @@ ResolutionData GetResolutionData(const char* filename,
         tree->Draw(Form("Edep_sum>>%s", hname.Data()), cut, "goff");
 
         if (h->GetEntries() <= 0) {
-            std::cout << "Z = " << z << "  No entries" << std::endl;
             delete h;
             continue;
         }
@@ -52,34 +60,22 @@ ResolutionData GetResolutionData(const char* filename,
 
         TF1* gaus = new TF1(fname, "gaus", peak - 50, peak + 50);
         gaus->SetParameters(h->GetMaximum(), peak, 5.0);
-
         h->Fit(gaus, "QRLN");
 
         const double mean = gaus->GetParameter(1);
         const double sigma = gaus->GetParameter(2);
-        const double mean_err = gaus->GetParError(1);
-        const double sigma_err = gaus->GetParError(2);
+        const double meanErr = gaus->GetParError(1);
+        const double sigmaErr = gaus->GetParError(2);
 
-        if (mean <= 0.0 || sigma <= 0.0) {
-            std::cout << "Z = " << z << "  Fit failed!" << std::endl;
-            delete gaus;
-            delete h;
-            continue;
+        if (mean > 0.0 && sigma > 0.0) {
+            const double resolution = (sigma / mean) * 100.0;
+            const double resolutionErr =
+                resolution * sqrt(pow(sigmaErr / sigma, 2) + pow(meanErr / mean, 2));
+
+            data.z.push_back(z);
+            data.resolution.push_back(resolution);
+            data.error.push_back(resolutionErr);
         }
-
-        const double resolution = (sigma / mean) * 100.0;
-        const double resolution_err =
-            resolution * sqrt(pow(sigma_err / sigma, 2) + pow(mean_err / mean, 2));
-
-        data.z.push_back(z);
-        data.resolution.push_back(resolution);
-        data.error.push_back(resolution_err);
-
-        std::cout << "Z = " << z
-                  << "  Mean = " << mean << " +/- " << mean_err
-                  << "  Resolution = " << resolution << " +/- "
-                  << resolution_err << " %"
-                  << std::endl;
 
         delete gaus;
         delete h;
@@ -88,78 +84,99 @@ ResolutionData GetResolutionData(const char* filename,
     file->Close();
     return data;
 }
-}
 
-void EsigaCompare(int zMin = 25,
-                  int zMax = 60,
-                  const char* chargeFile = "Edeposit.root",
-                  const char* noChargeFile = "Edeposit_F3IC.root")
+void DrawEsigaCompare(int zMin,
+                      int zMax,
+                      const char* const files[],
+                      int nFiles)
 {
     gStyle->SetOptStat(0);
-
-    ResolutionData charge =
-        GetResolutionData(chargeFile, "Charge exchange", zMin, zMax);
-    ResolutionData noCharge =
-        GetResolutionData(noChargeFile, "No charge exchange", zMin, zMax);
-
-    if (charge.z.empty() || noCharge.z.empty()) {
-        Error("EsigaCompare", "No data to draw");
-        return;
-    }
-
-    std::cout << "\n===== Difference: charge exchange - no charge exchange ====="
-              << std::endl;
-    for (size_t i = 0; i < charge.z.size(); ++i) {
-        for (size_t j = 0; j < noCharge.z.size(); ++j) {
-            if ((int)charge.z[i] != (int)noCharge.z[j]) {
-                continue;
-            }
-            const double diff = charge.resolution[i] - noCharge.resolution[j];
-            std::cout << "Z = " << (int)charge.z[i]
-                      << "  Delta Resolution = " << diff << " %"
-                      << std::endl;
-        }
-    }
 
     TCanvas* c1 = new TCanvas("c_EsigaCompare",
                               "Energy Resolution Comparison",
                               900,
                               650);
     c1->SetGrid();
+    c1->SetRightMargin(0.30);
 
-    TGraphErrors* grCharge =
-        new TGraphErrors(charge.z.size(),
-                         &charge.z[0],
-                         &charge.resolution[0],
-                         nullptr,
-                         &charge.error[0]);
+    const int colors[] = {
+        kRed, kBlue, kGreen + 2, kMagenta + 1, kOrange + 7, kCyan + 2, kBlack
+    };
+    const int markerStyles[] = {20, 21, 22, 23, 24, 25, 26};
+    const int nStyles = 7;
 
-    TGraphErrors* grNoCharge =
-        new TGraphErrors(noCharge.z.size(),
-                         &noCharge.z[0],
-                         &noCharge.resolution[0],
-                         nullptr,
-                         &noCharge.error[0]);
+    TLegend* leg = new TLegend(0.72, 0.60, 0.98, 0.88);
+    leg->SetBorderSize(0);
+    leg->SetFillStyle(0);
 
-    grCharge->SetTitle("Energy Resolution Comparison;Z;Resolution (%)");
-    grCharge->SetMinimum(0.0);
-    grCharge->SetMaximum(2.0);
-    grCharge->SetMarkerStyle(20);
-    grCharge->SetMarkerColor(kRed);
-    grCharge->SetLineColor(kRed);
-    grCharge->SetLineWidth(2);
+    bool hasGraph = false;
+    int drawnIndex = 0;
 
-    grNoCharge->SetMarkerStyle(21);
-    grNoCharge->SetMarkerColor(kBlue);
-    grNoCharge->SetLineColor(kBlue);
-    grNoCharge->SetLineWidth(2);
+    for (int i = 0; i < nFiles; ++i) {
+        if (files[i] == nullptr || strlen(files[i]) == 0) {
+            continue;
+        }
 
-    grCharge->Draw("AP");
-    grCharge->GetXaxis()->SetLimits(zMin, zMax);
-    grNoCharge->Draw("P same");
+        TString label = Form("File %d", i + 1);
+        EsigaCompareData data =
+            GetEsigaCompareData(files[i], label.Data(), zMin, zMax);
+        if (data.z.empty()) {
+            Warning("EsigaCompare", "Skip empty dataset: %s", files[i]);
+            continue;
+        }
 
-    TLegend* leg = new TLegend(0.56, 0.72, 0.88, 0.88);
-    leg->AddEntry(grCharge, "with charge changing", "lp");
-    leg->AddEntry(grNoCharge, "without charge changing", "lp");
+        TGraphErrors* graph =
+            new TGraphErrors(data.z.size(),
+                             &data.z[0],
+                             &data.resolution[0],
+                             nullptr,
+                             &data.error[0]);
+
+        graph->SetTitle("Energy Resolution Comparison;Z;Resolution (%)");
+        graph->SetMinimum(0.0);
+        graph->SetMaximum(2.0);
+        graph->SetMarkerStyle(markerStyles[drawnIndex % nStyles]);
+        graph->SetMarkerColor(colors[drawnIndex % nStyles]);
+        graph->SetLineColor(colors[drawnIndex % nStyles]);
+        graph->SetLineWidth(2);
+
+        if (!hasGraph) {
+            graph->Draw("AP");
+            graph->GetXaxis()->SetLimits(zMin, zMax);
+            hasGraph = true;
+        } else {
+            graph->Draw("P same");
+        }
+
+        TString legendLabel = Form("%s: %s", label.Data(), files[i]);
+        leg->AddEntry(graph, legendLabel.Data(), "lp");
+        ++drawnIndex;
+    }
+
+    if (!hasGraph) {
+        Error("EsigaCompare", "No data to draw");
+        delete leg;
+        return;
+    }
+
     leg->Draw();
+}
+
+void EsigaCompare()
+{
+    DrawEsigaCompare(kEsigaCompareDefaultZMin,
+                     kEsigaCompareDefaultZMax,
+                     kEsigaCompareDefaultFiles,
+                     sizeof(kEsigaCompareDefaultFiles) / sizeof(kEsigaCompareDefaultFiles[0]));
+}
+
+void EsigaCompare(int zMin,
+                  int zMax,
+                  const char* file1,
+                  const char* file2 = "",
+                  const char* file3 = "",
+                  const char* file4 = "")
+{
+    const char* files[] = {file1, file2, file3, file4};
+    DrawEsigaCompare(zMin, zMax, files, sizeof(files) / sizeof(files[0]));
 }

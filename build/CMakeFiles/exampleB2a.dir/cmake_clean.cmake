@@ -19,6 +19,7 @@ file(REMOVE_RECURSE
   "CMakeFiles/exampleB2a.dir/src/SteppingAction.cc.o"
   "CMakeFiles/exampleB2a.dir/src/TrackerHit.cc.o"
   "CMakeFiles/exampleB2a.dir/src/TrackerSD.cc.o"
+  "CMakeFiles/exampleB2a.dir/src/TrackingAction.cc.o"
   "exampleB2a"
   "exampleB2a.pdb"
 )

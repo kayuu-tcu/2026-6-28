@@ -3,6 +3,8 @@
 #include "IonChargeInfo.hh"
 
 #include "G4DynamicParticle.hh"
+#include "G4Element.hh"
+#include "G4LogicalVolume.hh"
 #include "G4Material.hh"
 #include "G4ParticleDefinition.hh"
 #include "G4Step.hh"
@@ -18,28 +20,6 @@
 namespace
 {
 constexpr double kAtomicMassUnitGram = 1.66054e-24;
-
-struct P10Component
-{
-  int targetZ;
-  double atomicWeight;
-  double atomCount;
-};
-
-constexpr P10Component kP10Components[] = {
-  {6, 12.01, 1.0},   // C in CH4
-  {1, 1.008, 4.0},   // H in CH4
-  {18, 39.95, 9.0},  // Ar in P10
-};
-
-double P10MassSum()
-{
-  double sum = 0.0;
-  for (const auto& component : kP10Components) {
-    sum += component.atomicWeight * component.atomCount;
-  }
-  return sum;
-}
 }
 
 namespace B2
@@ -64,11 +44,11 @@ void SteppingAction::UserSteppingAction(const G4Step* step)
     return;
   }
 
-  const G4Material* material = step->GetPreStepPoint()->GetMaterial();
-  if (!IsP10Material(material)) {
+  if (!IsInSensitiveDetector(step)) {
     return;
   }
 
+  const G4Material* material = step->GetPreStepPoint()->GetMaterial();
   const G4double stepLengthCm = step->GetStepLength() / cm;
   if (stepLengthCm <= 0.0) {
     return;
@@ -98,7 +78,7 @@ void SteppingAction::UserSteppingAction(const G4Step* step)
 
     if (currentDQ > 0) {
       const double lambdaCm =
-        GetP10MeanFreePathCm(projectileZ, energyMeVu, currentDQ, currentDQ - 1, material);
+        GetMeanFreePathCm(projectileZ, energyMeVu, currentDQ, currentDQ - 1, material);
       if (std::isfinite(lambdaCm) && lambdaCm > 0.0) {
         rateToLowerDQ = 1.0 / lambdaCm;
       }
@@ -106,7 +86,7 @@ void SteppingAction::UserSteppingAction(const G4Step* step)
 
     if (currentDQ < 6) {
       const double lambdaCm =
-        GetP10MeanFreePathCm(projectileZ, energyMeVu, currentDQ, currentDQ + 1, material);
+        GetMeanFreePathCm(projectileZ, energyMeVu, currentDQ, currentDQ + 1, material);
       if (std::isfinite(lambdaCm) && lambdaCm > 0.0) {
         rateToHigherDQ = 1.0 / lambdaCm;
       }
@@ -141,22 +121,36 @@ void SteppingAction::UserSteppingAction(const G4Step* step)
   }
 }
 
-double SteppingAction::GetP10MeanFreePathCm(G4int projectileZ,
-                                           G4double energyMeVu,
-                                           G4int fromDQ,
-                                           G4int toDQ,
-                                           const G4Material* material)
+double SteppingAction::GetMeanFreePathCm(G4int projectileZ,
+                                         G4double energyMeVu,
+                                         G4int fromDQ,
+                                         G4int toDQ,
+                                         const G4Material* material)
 {
+  if (material == nullptr) {
+    return std::numeric_limits<double>::infinity();
+  }
+
   const double densityGramPerCm3 = material->GetDensity() / (g / cm3);
-  const double massSum = P10MassSum();
+  const G4ElementVector* elements = material->GetElementVector();
+  const G4double* massFractions = material->GetFractionVector();
+  const auto medium = material->GetState() == kStateGas
+    ? ChargeStateTable::Medium::Gas
+    : ChargeStateTable::Medium::Solid;
   double inverseLambdaCm = 0.0;
 
-  for (const auto& component : kP10Components) {
+  for (std::size_t i = 0; i < material->GetNumberOfElements(); ++i) {
+    const G4Element* element = (*elements)[i];
+    const int targetZ = static_cast<int>(std::lround(element->GetZ()));
+    if (targetZ < 1 || targetZ > 94) {
+      continue;
+    }
+
     const double sigmaBarn = fChargeStateTable.GetCrossSection(
       projectileZ,
       energyMeVu,
-      component.targetZ,
-      ChargeStateTable::Medium::Gas,
+      targetZ,
+      medium,
       fromDQ,
       toDQ);
 
@@ -164,10 +158,11 @@ double SteppingAction::GetP10MeanFreePathCm(G4int projectileZ,
       continue;
     }
 
-    const double massFraction = component.atomicWeight * component.atomCount / massSum;
+    const double massFraction = massFractions[i];
+    const double atomicWeight = element->GetA() / (g / mole);
     inverseLambdaCm +=
       densityGramPerCm3 * massFraction * sigmaBarn * 1.0e-24 /
-      (component.atomicWeight * kAtomicMassUnitGram);
+      (atomicWeight * kAtomicMassUnitGram);
   }
 
   if (inverseLambdaCm <= 0.0) {
@@ -176,9 +171,19 @@ double SteppingAction::GetP10MeanFreePathCm(G4int projectileZ,
   return 1.0 / inverseLambdaCm;
 }
 
-G4bool SteppingAction::IsP10Material(const G4Material* material)
+G4bool SteppingAction::IsInSensitiveDetector(const G4Step* step)
 {
-  return material != nullptr && material->GetName() == "P10";
+  if (step == nullptr || step->GetPreStepPoint() == nullptr) {
+    return false;
+  }
+
+  const auto* touchable = step->GetPreStepPoint()->GetTouchable();
+  if (touchable == nullptr || touchable->GetVolume() == nullptr) {
+    return false;
+  }
+
+  const G4LogicalVolume* logicalVolume = touchable->GetVolume()->GetLogicalVolume();
+  return logicalVolume != nullptr && logicalVolume->GetSensitiveDetector() != nullptr;
 }
 
 G4int SteppingAction::RoundChargeToInteger(G4double charge)

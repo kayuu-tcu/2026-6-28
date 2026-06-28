@@ -1,18 +1,28 @@
-namespace
-{
-struct ZSigmaData
+#include <cmath>
+#include <cstring>
+#include <vector>
+
+const int kZsigaCompareDefaultZMin = 25;
+const int kZsigaCompareDefaultZMax = 60;
+const char* kZsigaCompareDefaultFiles[] = {
+   "Edeposit_F3_250MeV_PreQ.root",
+    "Edeposit_250MeV.root",
+	    "Edeposit_F3IC.root"
+};
+
+struct ZsigaCompareData
 {
     std::vector<double> z;
     std::vector<double> sigmaZ;
     std::vector<double> error;
 };
 
-ZSigmaData GetZSigmaData(const char* filename,
-                         const char* tag,
-                         int zMin,
-                         int zMax)
+ZsigaCompareData GetZsigaCompareData(const char* filename,
+                                     const char* tag,
+                                     int zMin,
+                                     int zMax)
 {
-    ZSigmaData data;
+    ZsigaCompareData data;
 
     TFile* file = TFile::Open(filename);
     if (file == nullptr || file->IsZombie()) {
@@ -30,8 +40,6 @@ ZSigmaData GetZSigmaData(const char* filename,
     tree->SetAlias("Edep_sum",
                    "Edep0 + Edep1 + Edep2 + Edep3 + Edep4 + Edep5");
 
-    std::cout << "\n===== " << tag << " : " << filename << " =====" << std::endl;
-
     for (int z = zMin; z <= zMax; ++z) {
         TCut cut = Form("Z == %d", z);
         TString hname = Form("hz_%s_%d", tag, z);
@@ -41,7 +49,6 @@ ZSigmaData GetZSigmaData(const char* filename,
         tree->Draw(Form("Edep_sum>>%s", hname.Data()), cut, "goff");
 
         if (h->GetEntries() <= 0) {
-            std::cout << "Z = " << z << "  No entries" << std::endl;
             delete h;
             continue;
         }
@@ -52,34 +59,22 @@ ZSigmaData GetZSigmaData(const char* filename,
 
         TF1* gaus = new TF1(fname, "gaus", peak - 50, peak + 50);
         gaus->SetParameters(h->GetMaximum(), peak, 5.0);
-
         h->Fit(gaus, "QRLN");
 
         const double mean = gaus->GetParameter(1);
         const double sigma = gaus->GetParameter(2);
-        const double mean_err = gaus->GetParError(1);
-        const double sigma_err = gaus->GetParError(2);
+        const double meanErr = gaus->GetParError(1);
+        const double sigmaErr = gaus->GetParError(2);
 
-        if (mean <= 0.0 || sigma <= 0.0) {
-            std::cout << "Z = " << z << "  Fit failed!" << std::endl;
-            delete gaus;
-            delete h;
-            continue;
+        if (mean > 0.0 && sigma > 0.0) {
+            const double sigmaZ = 0.5 * z * (sigma / mean);
+            const double sigmaZErr =
+                sigmaZ * sqrt(pow(sigmaErr / sigma, 2) + pow(meanErr / mean, 2));
+
+            data.z.push_back(z);
+            data.sigmaZ.push_back(sigmaZ);
+            data.error.push_back(sigmaZErr);
         }
-
-        const double sigmaZ = 0.5 * z * (sigma / mean);
-        const double sigmaZ_err =
-            sigmaZ * sqrt(pow(sigma_err / sigma, 2) + pow(mean_err / mean, 2));
-
-        data.z.push_back(z);
-        data.sigmaZ.push_back(sigmaZ);
-        data.error.push_back(sigmaZ_err);
-
-        std::cout << "Z = " << z
-                  << "  Mean = " << mean << " +/- " << mean_err
-                  << "  Sigma = " << sigma << " +/- " << sigma_err
-                  << "  sigma_Z = " << sigmaZ << " +/- " << sigmaZ_err
-                  << std::endl;
 
         delete gaus;
         delete h;
@@ -88,78 +83,99 @@ ZSigmaData GetZSigmaData(const char* filename,
     file->Close();
     return data;
 }
-}
 
-void ZsigaCompare(int zMin = 25,
-                  int zMax = 60,
-                  const char* chargeFile = "Edeposit.root",
-                  const char* noChargeFile = "Edeposit_F3IC.root")
+void DrawZsigaCompare(int zMin,
+                      int zMax,
+                      const char* const files[],
+                      int nFiles)
 {
     gStyle->SetOptStat(0);
-
-    ZSigmaData charge =
-        GetZSigmaData(chargeFile, "Charge exchange", zMin, zMax);
-    ZSigmaData noCharge =
-        GetZSigmaData(noChargeFile, "No charge exchange", zMin, zMax);
-
-    if (charge.z.empty() || noCharge.z.empty()) {
-        Error("ZsigaCompare", "No data to draw");
-        return;
-    }
-
-    std::cout << "\n===== Difference: charge exchange - no charge exchange ====="
-              << std::endl;
-    for (size_t i = 0; i < charge.z.size(); ++i) {
-        for (size_t j = 0; j < noCharge.z.size(); ++j) {
-            if ((int)charge.z[i] != (int)noCharge.z[j]) {
-                continue;
-            }
-            const double diff = charge.sigmaZ[i] - noCharge.sigmaZ[j];
-            std::cout << "Z = " << (int)charge.z[i]
-                      << "  Delta sigma_Z = " << diff
-                      << std::endl;
-        }
-    }
 
     TCanvas* c1 = new TCanvas("c_ZsigaCompare",
                               "Z Sigma Comparison",
                               900,
                               650);
     c1->SetGrid();
+    c1->SetRightMargin(0.30);
 
-    TGraphErrors* grCharge =
-        new TGraphErrors(charge.z.size(),
-                         &charge.z[0],
-                         &charge.sigmaZ[0],
-                         nullptr,
-                         &charge.error[0]);
+    const int colors[] = {
+        kRed, kBlue, kGreen + 2, kMagenta + 1, kOrange + 7, kCyan + 2, kBlack
+    };
+    const int markerStyles[] = {20, 21, 22, 23, 24, 25, 26};
+    const int nStyles = 7;
 
-    TGraphErrors* grNoCharge =
-        new TGraphErrors(noCharge.z.size(),
-                         &noCharge.z[0],
-                         &noCharge.sigmaZ[0],
-                         nullptr,
-                         &noCharge.error[0]);
+    TLegend* leg = new TLegend(0.72, 0.60, 0.98, 0.88);
+    leg->SetBorderSize(0);
+    leg->SetFillStyle(0);
 
-    grCharge->SetTitle("Z Sigma Comparison;Z;#sigma_{Z}");
-    grCharge->SetMinimum(0.0);
-    grCharge->SetMaximum(0.5);
-    grCharge->SetMarkerStyle(20);
-    grCharge->SetMarkerColor(kRed);
-    grCharge->SetLineColor(kRed);
-    grCharge->SetLineWidth(2);
+    bool hasGraph = false;
+    int drawnIndex = 0;
 
-    grNoCharge->SetMarkerStyle(21);
-    grNoCharge->SetMarkerColor(kBlue);
-    grNoCharge->SetLineColor(kBlue);
-    grNoCharge->SetLineWidth(2);
+    for (int i = 0; i < nFiles; ++i) {
+        if (files[i] == nullptr || strlen(files[i]) == 0) {
+            continue;
+        }
 
-    grCharge->Draw("AP");
-    grCharge->GetXaxis()->SetLimits(zMin, zMax);
-    grNoCharge->Draw("P same");
+        TString label = Form("File %d", i + 1);
+        ZsigaCompareData data =
+            GetZsigaCompareData(files[i], label.Data(), zMin, zMax);
+        if (data.z.empty()) {
+            Warning("ZsigaCompare", "Skip empty dataset: %s", files[i]);
+            continue;
+        }
 
-    TLegend* leg = new TLegend(0.56, 0.72, 0.88, 0.88);
-    leg->AddEntry(grCharge, "with charge changing", "lp");
-    leg->AddEntry(grNoCharge, "without charge changing", "lp");
+        TGraphErrors* graph =
+            new TGraphErrors(data.z.size(),
+                             &data.z[0],
+                             &data.sigmaZ[0],
+                             nullptr,
+                             &data.error[0]);
+
+        graph->SetTitle("Z Sigma Comparison;Z;#sigma_{Z}");
+        graph->SetMinimum(0.0);
+        graph->SetMaximum(0.5);
+        graph->SetMarkerStyle(markerStyles[drawnIndex % nStyles]);
+        graph->SetMarkerColor(colors[drawnIndex % nStyles]);
+        graph->SetLineColor(colors[drawnIndex % nStyles]);
+        graph->SetLineWidth(2);
+
+        if (!hasGraph) {
+            graph->Draw("AP");
+            graph->GetXaxis()->SetLimits(zMin, zMax);
+            hasGraph = true;
+        } else {
+            graph->Draw("P same");
+        }
+
+        TString legendLabel = Form("%s: %s", label.Data(), files[i]);
+        leg->AddEntry(graph, legendLabel.Data(), "lp");
+        ++drawnIndex;
+    }
+
+    if (!hasGraph) {
+        Error("ZsigaCompare", "No data to draw");
+        delete leg;
+        return;
+    }
+
     leg->Draw();
+}
+
+void ZsigaCompare()
+{
+    DrawZsigaCompare(kZsigaCompareDefaultZMin,
+                     kZsigaCompareDefaultZMax,
+                     kZsigaCompareDefaultFiles,
+                     sizeof(kZsigaCompareDefaultFiles) / sizeof(kZsigaCompareDefaultFiles[0]));
+}
+
+void ZsigaCompare(int zMin,
+                  int zMax,
+                  const char* file1,
+                  const char* file2 = "",
+                  const char* file3 = "",
+                  const char* file4 = "")
+{
+    const char* files[] = {file1, file2, file3, file4};
+    DrawZsigaCompare(zMin, zMax, files, sizeof(files) / sizeof(files[0]));
 }

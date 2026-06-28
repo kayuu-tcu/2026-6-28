@@ -1,5 +1,5 @@
-void globlecharge(int dq = 2,
-                  const char* filename = "Edeposit29-60.root",
+void globlecharge(int dq = 0,
+                  const char* filename = "Edeposit_F3_250MeV.root",
                   int zMin = 29,
                   int zMax = 60)
 {

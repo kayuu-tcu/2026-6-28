@@ -663,6 +663,33 @@ src/TrackerSD.cc.s:
 	$(MAKE) -f CMakeFiles/exampleB2a.dir/build.make CMakeFiles/exampleB2a.dir/src/TrackerSD.cc.s
 .PHONY : src/TrackerSD.cc.s
 
+src/TrackingAction.o: src/TrackingAction.cc.o
+
+.PHONY : src/TrackingAction.o
+
+# target to build an object file
+src/TrackingAction.cc.o:
+	$(MAKE) -f CMakeFiles/exampleB2a.dir/build.make CMakeFiles/exampleB2a.dir/src/TrackingAction.cc.o
+.PHONY : src/TrackingAction.cc.o
+
+src/TrackingAction.i: src/TrackingAction.cc.i
+
+.PHONY : src/TrackingAction.i
+
+# target to preprocess a source file
+src/TrackingAction.cc.i:
+	$(MAKE) -f CMakeFiles/exampleB2a.dir/build.make CMakeFiles/exampleB2a.dir/src/TrackingAction.cc.i
+.PHONY : src/TrackingAction.cc.i
+
+src/TrackingAction.s: src/TrackingAction.cc.s
+
+.PHONY : src/TrackingAction.s
+
+# target to generate assembly for a file
+src/TrackingAction.cc.s:
+	$(MAKE) -f CMakeFiles/exampleB2a.dir/build.make CMakeFiles/exampleB2a.dir/src/TrackingAction.cc.s
+.PHONY : src/TrackingAction.cc.s
+
 # Help Target
 help:
 	@echo "The following are some of the valid targets for this Makefile:"
@@ -732,6 +759,9 @@ help:
 	@echo "... src/TrackerSD.o"
 	@echo "... src/TrackerSD.i"
 	@echo "... src/TrackerSD.s"
+	@echo "... src/TrackingAction.o"
+	@echo "... src/TrackingAction.i"
+	@echo "... src/TrackingAction.s"
 .PHONY : help
 
 

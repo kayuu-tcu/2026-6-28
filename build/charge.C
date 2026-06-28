@@ -1,6 +1,6 @@
 void charge()
 {
-    TFile* file = TFile::Open("Edeposit29-60.root");
+    TFile* file = TFile::Open("Edeposit_F3_250MeV_PreQ.root");
     TTree* tree = (TTree*)file->Get("tree");
 
     // 改这里可以选单个离子，比如 "Z == 92" 或 "Z == 92 && A == 238"

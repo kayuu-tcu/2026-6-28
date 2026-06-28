@@ -23,13 +23,13 @@ class SteppingAction : public G4UserSteppingAction
     void UserSteppingAction(const G4Step* step) override;
 
   private:
-    double GetP10MeanFreePathCm(G4int projectileZ,
-                                G4double energyMeVu,
-                                G4int fromDQ,
-                                G4int toDQ,
-                                const G4Material* material);
+    double GetMeanFreePathCm(G4int projectileZ,
+                             G4double energyMeVu,
+                             G4int fromDQ,
+                             G4int toDQ,
+                             const G4Material* material);
 
-    static G4bool IsP10Material(const G4Material* material);
+    static G4bool IsInSensitiveDetector(const G4Step* step);
     static G4int RoundChargeToInteger(G4double charge);
 
     ChargeStateTable fChargeStateTable;
